@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EHR Knowledge Copilot</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <link
+      rel="preconnect"
+      href="https://fonts.googleapis.com"
+    />
+    <link
+      rel="preconnect"
+      href="https://fonts.gstatic.com"
+      crossorigin
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Sora:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app" class="page">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo">AI</div>
+          <div class="brand-text">
+            <div class="brand-title">EHR Knowledge Copilot</div>
+            <div class="brand-subtitle">知识库检索 + 聊天问答</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button class="ghost-button" @click="toggleSettings">
+            {{ settingsOpen ? '关闭设置' : '连接设置' }}
+          </button>
+          <button class="primary-button" @click="resetSession">新会话</button>
+        </div>
+      </header>
+
+      <!-- Hero 统计栏（精简版） -->
+      <section class="hero-bar">
+        <div class="hero-stats">
+          <span class="stat-item"><span class="stat-label">知识库</span><strong>{{ knowledgeItems.length }}</strong> 条</span>
+          <span class="stat-item"><span class="stat-label">模式</span><strong>{{ providerLabel }}</strong></span>
+          <span class="stat-item"><span class="stat-label">更新</span><strong>{{ indexUpdated }}</strong></span>
+        </div>
+        <div class="hero-actions">
+          <button
+            :class="['tab-button', activeTab === 'search' ? 'tab-active' : '']"
+            @click="switchTab('search')"
+          >开始检索</button>
+          <button
+            :class="['tab-button', activeTab === 'chat' ? 'tab-active' : '']"
+            @click="switchTab('chat')"
+          >AI 对话</button>
+        </div>
+      </section>
+
+      <section v-if="settingsOpen" class="panel settings">
+        <h2>连接设置</h2>
+
+        <h3 class="settings-subtitle">AI 接口设置</h3>
+        <div class="settings-grid">
+          <label>
+            API Base URL
+            <input v-model="apiBase" placeholder="例如 https://api.example.com" />
+          </label>
+          <label>
+            Chat Endpoint
+            <input v-model="chatEndpoint" placeholder="/chat" />
+          </label>
+          <label>
+            Search Endpoint
+            <input v-model="searchEndpoint" placeholder="/search" />
+          </label>
+          <label>
+            Provider
+            <select v-model="provider">
+              <option value="claude">Claude</option>
+              <option value="codex">Codex</option>
+              <option value="custom">Custom</option>
+            </select>
+          </label>
+          <label>
+            Model
+            <input v-model="model" placeholder="例如 claude-sonnet-4-6 或 gpt-4.1" />
+          </label>
+          <label class="toggle">
+            <input type="checkbox" v-model="useRemoteSearch" />
+            <span>优先调用后端检索</span>
+          </label>
+        </div>
+        <div class="settings-actions">
+          <button class="primary-button" @click="saveSettings">保存 AI 设置</button>
+          <span class="settings-hint">不会在仓库中保存 AI 凭据，仅保存在浏览器。</span>
+        </div>
+
+        <div class="settings-divider"></div>
+
+        <div class="project-header-row">
+          <h3 class="settings-subtitle">项目数据库设置</h3>
+          <div class="project-header-actions">
+            <span class="project-badge">当前项目：{{ activeProjectName }}</span>
+            <button class="icon-button" @click="openProjectModal()" title="新增项目">＋</button>
+          </div>
+        </div>
+
+        <div class="project-list" v-if="projects.length > 0">
+          <article v-for="project in projects" :key="project.id" class="project-card">
+            <div class="project-card-main">
+              <div class="project-card-title-row">
+                <strong>{{ project.name }}</strong>
+                <span v-if="project.id === activeProjectId" class="project-card-active">已启用</span>
+              </div>
+            </div>
+            <div class="project-card-actions">
+              <button class="ghost-button" @click="openProjectModal(project.id)">配置</button>
+              <button class="primary-button" :disabled="project.id === activeProjectId" @click="activateProject(project.id)">启用</button>
+              <button class="ghost-button danger-button" :disabled="project.id === activeProjectId" @click="deleteProject(project.id)">删除</button>
+            </div>
+          </article>
+        </div>
+        <div v-else class="empty">还没有项目，点击右上角 + 新建项目。</div>
+
+        <div class="settings-actions">
+          <span class="settings-hint">{{ projectStatus }}</span>
+        </div>
+      </section>
+
+      <div v-if="projectModalOpen" class="modal-mask" @click.self="closeProjectModal">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h3>{{ selectedProjectId ? '配置项目' : '新建项目' }}</h3>
+            <button class="icon-button icon-button-close" @click="closeProjectModal">×</button>
+          </div>
+          <div class="settings-grid">
+            <label>
+              项目名称
+              <input v-model="projectForm.name" placeholder="例如 EHR生产库" />
+            </label>
+            <label>
+              数据库类型
+              <select v-model="projectForm.db_type">
+                <option value="sqlserver">SQL Server</option>
+                <option value="mysql">MySQL</option>
+                <option value="oracle">Oracle</option>
+                <option value="postgresql">PostgreSQL</option>
+                <option value="dm">达梦</option>
+              </select>
+            </label>
+            <label>
+              主机
+              <input v-model="projectForm.db_host" placeholder="127.0.0.1" />
+            </label>
+            <label>
+              端口
+              <input v-model="projectForm.db_port" placeholder="1433" />
+            </label>
+            <label>
+              库名
+              <input v-model="projectForm.db_name" placeholder="hr" />
+            </label>
+            <label>
+              账号
+              <input v-model="projectForm.db_user" placeholder="sa" />
+            </label>
+            <label>
+              密码
+              <input v-model="projectForm.db_password" type="password" placeholder="请输入数据库密码" />
+            </label>
+          </div>
+          <div class="settings-actions settings-actions-wrap">
+            <button class="ghost-button" @click="testProjectConnection">测试连接</button>
+            <button class="primary-button" @click="saveProject">保存项目</button>
+            <button class="ghost-button" @click="closeProjectModal">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 检索面板 -->
+      <main v-if="activeTab === 'search'" class="full-panel panel">
+        <div class="panel-header">
+          <h2>知识库检索</h2>
+          <span class="panel-meta">{{ searchStatus }}</span>
+        </div>
+        <div class="search-input">
+          <input
+            ref="searchInput"
+            v-model="searchQuery"
+            @keyup.enter="performSearch"
+            placeholder="输入关键字，例如 aplan_range / 考勤 / 存储过程"
+          />
+          <button class="primary-button" @click="performSearch">检索</button>
+        </div>
+        <div class="chip-row">
+          <button
+            v-for="chip in searchChips"
+            :key="chip"
+            class="chip"
+            @click="applyChip(chip)"
+          >
+            {{ chip }}
+          </button>
+        </div>
+        <div class="results results-full">
+          <div v-if="searchResults.length === 0" class="empty">
+            暂无结果。可尝试输入表名、模块名或流程名称。
+          </div>
+          <article v-for="item in searchResults" :key="item.path" class="result-card">
+            <div class="result-main">
+              <h3>{{ item.name }}</h3>
+              <p>{{ item.desc || '暂无描述' }}</p>
+              <div class="result-meta">
+                <span>{{ item.category }}</span>
+                <span>{{ item.group }}</span>
+              </div>
+            </div>
+            <div class="result-actions">
+              <a class="ghost-button" :href="`/doc-viewer?path=${encodeURIComponent(item.path)}`" target="_blank">打开</a>
+              <button class="ghost-button" @click="copyPath(item.path)">复制路径</button>
+              <button class="ghost-button" @click="generateDoc(item)">生成文档</button>
+            </div>
+          </article>
+        </div>
+
+        <!-- 高频入口 -->
+        <div class="insights-inline">
+          <span class="insights-label">高频入口：</span>
+          <button class="insight-chip" @click="applyChip('考勤')">考勤模块</button>
+          <button class="insight-chip" @click="applyChip('员工')">员工管理</button>
+          <button class="insight-chip" @click="applyChip('系统')">系统参数</button>
+        </div>
+      </main>
+
+      <!-- 对话面板 -->
+      <main v-if="activeTab === 'chat'" class="full-panel panel chat-full">
+        <div class="panel-header">
+          <h2>AI 问答</h2>
+          <div class="chat-header-right">
+            <div class="mode-toggle">
+              <button :class="['mode-btn', chatMode === 'rag' ? 'mode-active' : '']" @click="setChatMode('rag')">RAG</button>
+              <button :class="['mode-btn', chatMode === 'agent' ? 'mode-active' : '']" @click="setChatMode('agent')">Agent</button>
+            </div>
+            <span class="panel-meta" v-if="chatMode === 'agent'">当前项目：{{ activeProjectName }}</span>
+            <span class="panel-meta" v-else>{{ chatStatus }}</span>
+          </div>
+        </div>
+
+        <div class="chat-window chat-window-full" ref="chatWindow">
+          <div v-for="message in messages" :key="message.id" :class="['bubble', message.role]">
+            <div class="bubble-meta">{{ message.roleLabel }}</div>
+            <div class="bubble-content markdown-body" v-if="message.role === 'assistant'" v-html="renderMarkdown(message.content)"></div>
+            <div class="bubble-content" v-else>{{ message.content }}</div>
+
+            <!-- Agent 步骤日志（附在 assistant 消息上） -->
+            <div v-if="message.agentEvents && message.agentEvents.length > 0" class="agent-events">
+              <div v-for="(ev, idx) in message.agentEvents" :key="idx" :class="['agent-event', 'agent-event-' + ev.type]">
+                <span v-if="ev.type === 'tool_use'" class="agent-event-icon">🔍</span>
+                <span v-else-if="ev.type === 'tool_result'" class="agent-event-icon">✅</span>
+                <span v-else-if="ev.type === 'approval_required'" class="agent-event-icon">⏸️</span>
+                <span v-else-if="ev.type === 'approval_executed'" class="agent-event-icon">✔️</span>
+                <span v-else-if="ev.type === 'approval_cancelled'" class="agent-event-icon">🚫</span>
+                <span v-else class="agent-event-icon">•</span>
+                <span class="agent-event-label">
+                  <span v-if="ev.type === 'tool_use'">调用工具 <code>{{ ev.name }}</code></span>
+                  <span v-else-if="ev.type === 'tool_result'"><code>{{ ev.name }}</code> 完成：{{ ev.result }}</span>
+                  <span v-else-if="ev.type === 'approval_required'">等待审批：{{ ev.summary }}</span>
+                  <span v-else-if="ev.type === 'approval_executed'">已执行：{{ ev.result }}</span>
+                  <span v-else-if="ev.type === 'approval_cancelled'">已取消操作</span>
+                  <span v-else>{{ ev.type }}</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- 审批卡片 -->
+            <div v-if="message.pendingApproval" class="approval-card">
+              <div class="approval-title">⏸️ 需要你的确认</div>
+              <div class="approval-desc">{{ message.pendingApproval.summary }}</div>
+              <div v-if="message.pendingApproval.payload_preview" class="approval-preview">
+                <span v-for="(v, k) in message.pendingApproval.payload_preview" :key="k">
+                  <strong>{{ k }}</strong>：{{ typeof v === 'string' && v.length > 80 ? v.slice(0, 80) + '...' : v }}<br>
+                </span>
+              </div>
+              <div class="approval-actions">
+                <button class="primary-button" @click="approveAction(message, true)">批准执行</button>
+                <button class="ghost-button danger-button" @click="approveAction(message, false)">取消</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-input">
+          <textarea
+            ref="chatInput"
+            v-model="chatDraft"
+            :placeholder="chatMode === 'agent' ? '描述任务，例如：帮我解读 aSP_CalcAttend 存储过程' : '描述你的问题，例如：如何查看考勤日历？'"
+            rows="3"
+          ></textarea>
+          <button class="primary-button" :disabled="chatLoading" @click="sendMessage">
+            {{ chatLoading ? (chatMode === 'agent' ? 'Agent 执行中...' : '生成中...') : '发送' }}
+          </button>
+        </div>
+      </main>
+    </div>
+
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="https://unpkg.com/marked@9/marked.min.js"></script>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

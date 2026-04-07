@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>文档查看器 — EHR Knowledge Copilot</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Sora:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f6f4ef;
+        --ink: #1b1b1b;
+        --muted: #5a5a5a;
+        --primary: #0f766e;
+        --surface: #ffffff;
+        --border: rgba(15, 23, 42, 0.12);
+        --shadow: 0 4px 24px rgba(15, 23, 42, 0.10);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Sora", "Noto Sans SC", sans-serif;
+        min-height: 100vh;
+      }
+
+      /* ── 顶栏 */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        box-shadow: var(--shadow);
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 12px 32px;
+      }
+      .back-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--primary);
+        font-size: 0.9rem;
+        font-family: inherit;
+        cursor: pointer;
+        text-decoration: none;
+        transition: background 0.15s;
+      }
+      .back-btn:hover { background: #f0faf9; }
+      .doc-title-bar {
+        flex: 1;
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .loading-badge {
+        font-size: 0.82rem;
+        color: var(--muted);
+        background: #f2ede4;
+        padding: 4px 10px;
+        border-radius: 20px;
+      }
+
+      /* ── 文档容器 */
+      .doc-wrapper {
+        max-width: 860px;
+        margin: 40px auto;
+        padding: 0 24px 80px;
+      }
+
+      /* ── Markdown 渲染样式 */
+      .markdown-body {
+        background: var(--surface);
+        border-radius: 16px;
+        padding: 40px 48px;
+        box-shadow: var(--shadow);
+        line-height: 1.8;
+        font-size: 1rem;
+      }
+      .markdown-body h1 {
+        font-size: 1.75rem;
+        font-weight: 700;
+        margin: 0 0 8px;
+        color: var(--ink);
+        border-bottom: 2px solid var(--primary);
+        padding-bottom: 12px;
+      }
+      .markdown-body h2 {
+        font-size: 1.3rem;
+        font-weight: 700;
+        margin: 32px 0 12px;
+        color: var(--primary);
+      }
+      .markdown-body h3 {
+        font-size: 1.1rem;
+        font-weight: 600;
+        margin: 24px 0 8px;
+        color: var(--ink);
+      }
+      .markdown-body h4 {
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 16px 0 6px;
+      }
+      .markdown-body p { margin: 0 0 14px; }
+      .markdown-body ul, .markdown-body ol {
+        margin: 0 0 14px;
+        padding-left: 24px;
+      }
+      .markdown-body li { margin-bottom: 6px; }
+      .markdown-body code {
+        background: #f2ede4;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 0.88em;
+        font-family: "Consolas", "Menlo", monospace;
+        color: #c2410c;
+      }
+      .markdown-body pre {
+        background: #1e1e2e;
+        color: #cdd6f4;
+        border-radius: 10px;
+        padding: 20px 24px;
+        overflow-x: auto;
+        margin: 16px 0;
+        font-size: 0.88rem;
+        line-height: 1.65;
+      }
+      .markdown-body pre code {
+        background: none;
+        padding: 0;
+        color: inherit;
+        font-size: inherit;
+      }
+      .markdown-body blockquote {
+        border-left: 4px solid var(--primary);
+        background: #f0faf9;
+        margin: 16px 0;
+        padding: 12px 20px;
+        border-radius: 0 8px 8px 0;
+        color: var(--ink);
+      }
+      .markdown-body blockquote p { margin: 0; }
+      .markdown-body table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 16px 0;
+        font-size: 0.93rem;
+      }
+      .markdown-body th {
+        background: #f0faf9;
+        border: 1px solid var(--border);
+        padding: 10px 14px;
+        text-align: left;
+        font-weight: 600;
+      }
+      .markdown-body td {
+        border: 1px solid var(--border);
+        padding: 9px 14px;
+        vertical-align: top;
+      }
+      .markdown-body tr:nth-child(even) td { background: #fafaf9; }
+      .markdown-body hr {
+        border: none;
+        border-top: 1px solid var(--border);
+        margin: 28px 0;
+      }
+      .markdown-body strong { color: var(--ink); }
+      .markdown-body a { color: var(--primary); text-decoration: underline; }
+
+      /* frontmatter 样式 */
+      .frontmatter-block {
+        background: #f2ede4;
+        border-radius: 10px;
+        padding: 14px 20px;
+        margin-bottom: 28px;
+        font-size: 0.88rem;
+        color: var(--muted);
+        font-family: "Consolas", monospace;
+      }
+      .frontmatter-block span { display: block; }
+
+      /* 错误/加载状态 */
+      .status-box {
+        text-align: center;
+        padding: 80px 24px;
+        color: var(--muted);
+        font-size: 1.05rem;
+      }
+      .status-box .icon { font-size: 2.5rem; margin-bottom: 12px; }
+
+      @media (max-width: 640px) {
+        .markdown-body { padding: 24px 20px; }
+        .doc-wrapper { padding: 0 12px 60px; }
+        .topbar { padding: 10px 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="topbar">
+      <a class="back-btn" href="javascript:history.back()">← 返回</a>
+      <div class="doc-title-bar" id="docTitle">加载中...</div>
+      <span class="loading-badge" id="loadingBadge">加载中</span>
+    </nav>
+
+    <div class="doc-wrapper">
+      <div id="content">
+        <div class="status-box">
+          <div class="icon">⏳</div>
+          正在加载文档...
+        </div>
+      </div>
+    </div>
+
+    <script src="https://unpkg.com/marked@9/marked.min.js"></script>
+    <script>
+      marked.setOptions({ breaks: true, gfm: true });
+
+      // 从 URL 参数获取文档路径，例如 /doc-viewer?path=tables/考勤模块/aemployee.md
+      const params = new URLSearchParams(location.search);
+      const docPath = params.get("path") || "";
+
+      const titleEl = document.getElementById("docTitle");
+      const badgeEl = document.getElementById("loadingBadge");
+      const contentEl = document.getElementById("content");
+
+      if (!docPath) {
+        titleEl.textContent = "无效的文档路径";
+        badgeEl.textContent = "错误";
+        contentEl.innerHTML = `<div class="status-box"><div class="icon">⚠️</div>未提供文档路径，请从知识库检索页打开文档。</div>`;
+      } else {
+        // 文件名作为标题
+        const fileName = docPath.split("/").pop().replace(".md", "");
+        titleEl.textContent = fileName;
+        document.title = `${fileName} — EHR Knowledge Copilot`;
+
+        fetch("/" + docPath)
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.text();
+          })
+          .then((raw) => {
+            badgeEl.textContent = "已加载";
+
+            // 解析并剥离 frontmatter（--- ... ---）
+            let frontmatterHtml = "";
+            let body = raw;
+            const fmMatch = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+            if (fmMatch) {
+              const fmLines = fmMatch[1].trim().split(/\r?\n/);
+              const spans = fmLines.map((l) => `<span>${escapeHtml(l)}</span>`).join("");
+              frontmatterHtml = `<div class="frontmatter-block">${spans}</div>`;
+              body = fmMatch[2];
+            }
+
+            const html = marked.parse(body);
+            contentEl.innerHTML = `<article class="markdown-body">${frontmatterHtml}${html}</article>`;
+          })
+          .catch((err) => {
+            badgeEl.textContent = "加载失败";
+            contentEl.innerHTML = `<div class="status-box"><div class="icon">❌</div>文档加载失败：${escapeHtml(err.message)}<br><small>${escapeHtml(docPath)}</small></div>`;
+          });
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+    </script>
+  </body>
+</html>

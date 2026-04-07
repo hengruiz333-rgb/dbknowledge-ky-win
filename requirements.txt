@@ -1,0 +1,28 @@
+# ─────────────────────────────────────────────
+# 核心依赖（必装）
+# ─────────────────────────────────────────────
+pyodbc>=5.0.0          # SQL Server / 达梦 ODBC 通用驱动（需配合系统级 ODBC 驱动）
+python-dotenv>=1.0.0   # 读取 .env 配置文件
+
+# ─────────────────────────────────────────────
+# 按数据库类型选装（只装你用的那个）
+# ─────────────────────────────────────────────
+
+# MySQL（DB_TYPE=mysql）
+# pip install pymysql
+pymysql>=1.1.0
+
+# Oracle（DB_TYPE=oracle）
+# 无需安装 Instant Client，纯 Python 驱动
+# pip install oracledb
+oracledb>=2.0.0
+
+# PostgreSQL（DB_TYPE=postgresql）
+# pip install psycopg2-binary
+psycopg2-binary>=2.9.0
+
+# 达梦数据库（DB_TYPE=dm）
+# dmPython 无法通过 pip 安装，需从达梦官网手动下载
+# 下载地址：https://www.dameng.com/list_103.html
+# 安装方式：解压后执行 python setup.py install
+# dmPython  ← 不要在这里加，手动安装
